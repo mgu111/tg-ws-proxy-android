@@ -699,15 +699,14 @@ impl CfWorkerPool {
         return;
     }
 
-    pub async fn warmup(self: &Arc<Self>, dc_opt_map: &HashMap<i32, String>) {
+        pub async fn warmup(self: &Arc<Self>, _dc_opt_map: &HashMap<i32, String>) {
         let worker_domains = CF_WORKER_DOMAINS.read().clone();
         if worker_domains.is_empty() {
             return;
         }
-        // CF worker греем только для DC, которых НЕТ в прямых редиректах.
+        // Прогреваем пул воркера для ВСЕХ DC (включая DC2 и DC4)
         let fallbacks: Vec<(i32, String)> = DC_DEFAULT_IPS
             .iter()
-            .filter(|(dc, _)| !dc_opt_map.contains_key(dc))
             .map(|(dc, ip)| (*dc, ip.to_string()))
             .collect();
         if fallbacks.is_empty() {
