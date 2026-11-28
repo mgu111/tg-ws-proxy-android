@@ -913,10 +913,9 @@ pub async fn bridge_ws<R, W>(
                         false
                     }
                 } else if chunk.len() > 1400 {
-                    let parts: Vec<&[u8]> = chunk.chunks(1400).collect();
+                    let parts: Vec<Vec<u8>> = chunk.chunks(1400).map(|c| c.to_vec()).collect();
                     ws_up.send_batch(&parts).await.is_err()
-                } else {
-                    ws_up.send(chunk).await.is_err()
+
                 }
             };
 
