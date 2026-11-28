@@ -912,10 +912,14 @@ pub async fn bridge_ws<R, W>(
                     } else {
                         false
                     }
+                } else if chunk.len() > 1400 {
+                    let parts: Vec<&[u8]> = chunk.chunks(1400).collect();
+                    ws_up.send_batch(&parts).await.is_err()
                 } else {
                     ws_up.send(chunk).await.is_err()
                 }
             };
+
             if send_err {
                 *close_reason_up_c.lock().await = "upstream: send_failed".to_string();
                 break;
