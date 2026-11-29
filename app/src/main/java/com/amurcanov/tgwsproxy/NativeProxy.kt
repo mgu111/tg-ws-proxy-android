@@ -17,9 +17,6 @@ interface ProxyLibrary : Library {
     fun SetCfProxyConfig(enabled: Int, priority: Int, userDomain: String)
     fun SetCfWorkerDomains(domains: String)
     fun SetCfWorkerToken(token: String)
-    fun SetFakeTlsDomain(domain: String)
-    fun SetCfWorkerDomains(domains: String)
-    fun SetCfWorkerToken(token: String)
     fun SetDohProvider(provider: String)
     fun SetFakeTlsDomain(domain: String)
     fun SetDisableSecure(v: Int)
@@ -61,10 +58,6 @@ object NativeProxy {
 
     fun setCfWorkerDomains(domains: String) {
         ProxyLibrary.INSTANCE.SetCfWorkerDomains(domains)
-    }
-
-    fun setCfWorkerToken(token: String) {
-        ProxyLibrary.INSTANCE.SetCfWorkerToken(token)
     }
 
     fun setCfWorkerToken(token: String) {
