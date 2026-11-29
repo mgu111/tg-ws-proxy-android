@@ -186,7 +186,7 @@ class SettingsStore(private val context: Context) {
                 it[Keys.DC2] = DEFAULT_DIRECT_DC2_IP
             }
             val dc4 = it[Keys.DC4].orEmpty().trim()
-            if (dc4.isBlank() || dc4 == LEGACY_DIRECT_DC4_IP) {
+            if (dc4.isBlank() || dc4 == LEGACY_DIRECT_DC_IP) {
                 it[Keys.DC4] = DEFAULT_DIRECT_DC4_IP
             }
             it[Keys.DIRECT_DC_DEFAULTS_MIGRATED] = true
