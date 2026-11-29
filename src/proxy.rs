@@ -644,9 +644,11 @@ impl CfWorkerPool {
         let query = format!("dst={}&dc={}&media=0&token={}", fallback_dst, dc, token);
         let path = format!("/apiws?{}", query);
         for worker_domain in self.available_domains(worker_domains).await {
-            match ws_connect_full_opts(&worker_domain, &worker_domain, &path, 8.0, None, Some(true))
+            let dial_host = resolve_doh(&worker_domain)
                 .await
-
+                .unwrap_or_else(|| worker_domain.clone());
+            match ws_connect_full_opts(&dial_host, &worker_domain, &path, 8.0, None, Some(true))
+                .await
             {
                 Ok(ws) => return Some((ws, worker_domain)),
                 Err(exc) => {
@@ -1405,7 +1407,7 @@ where
                     10.0,
                     None,
                     Some(true),
-                )
+                ) 
                 .await
                 {
                     Ok(ws) => {
