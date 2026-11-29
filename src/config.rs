@@ -101,7 +101,8 @@ impl Default for Cfproxy429State {
 // Cloudflare proxy config
 pub static CFPROXY_ENABLED: AtomicBool = AtomicBool::new(true);
 pub static TCP_FALLBACK_ENABLED: AtomicBool = AtomicBool::new(true);
-pub static CF_WORKER_TOKEN: Lazy<RwLock<String>> =
+pub static CF_WORKER_TOKEN: Lazy<RwLock<String>> = Lazy::new(|| RwLock::new(String::new()));
+pub static DOH_PROVIDER: Lazy<RwLock<String>> = Lazy::new(|| RwLock::new("auto".to_string()));
 
 pub struct CfproxyConfig {
     pub user_domain: String,
@@ -597,5 +598,3 @@ pub fn now_monotonic() -> f64 {
     static START: Lazy<Instant> = Lazy::new(Instant::now);
     START.elapsed().as_secs_f64()
 }
-pub static DOH_PROVIDER: Lazy<RwLock<String>> = Lazy::new(|| RwLock::new("auto".to_string()));    
-    Lazy::new(|| RwLock::new(String::new()));
