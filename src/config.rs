@@ -102,6 +102,7 @@ impl Default for Cfproxy429State {
 pub static CFPROXY_ENABLED: AtomicBool = AtomicBool::new(true);
 pub static TCP_FALLBACK_ENABLED: AtomicBool = AtomicBool::new(true);
 pub static CF_WORKER_TOKEN: Lazy<RwLock<String>> =
+pub static DOH_PROVIDER: Lazy<RwLock<String>> = Lazy::new(|| RwLock::new("auto".to_string()));    
     Lazy::new(|| RwLock::new(String::new()));
 
 pub struct CfproxyConfig {
