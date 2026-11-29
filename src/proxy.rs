@@ -899,7 +899,7 @@ pub async fn bridge_ws<R, W>(
                     if parts.len() > 1 {
                         ws_up.send_batch(&parts).await.is_err()
                     } else if parts.len() == 1 {
-                        ws_up.send(&parts).await.is_err()
+                        ws_up.send(&parts[0]).await.is_err()
                     } else {
                         false
                     }
