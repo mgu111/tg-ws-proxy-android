@@ -71,11 +71,13 @@ fun SettingsTab(settingsStore: SettingsStore) {
     val savedCfWorkerEnabled by settingsStore.cfWorkerEnabled.collectAsStateWithLifecycle(initialValue = false)
     val savedCfWorkerDomain by settingsStore.cfWorkerDomain.collectAsStateWithLifecycle(initialValue = "")
     val savedCfWorkerToken by settingsStore.cfWorkerToken.collectAsStateWithLifecycle(initialValue = "")
+    val savedDohProvider by settingsStore.dohProvider.collectAsStateWithLifecycle(initialValue = "auto")
 
     var cfWorkerEnabled by rememberSaveable(savedCfWorkerEnabled) { mutableStateOf(savedCfWorkerEnabled) }
     var cfWorkerDomainText by rememberSaveable(savedCfWorkerDomain) { mutableStateOf(savedCfWorkerDomain) }
     var cfWorkerTokenText by rememberSaveable(savedCfWorkerToken) { mutableStateOf(savedCfWorkerToken) }
-    
+    var dohProvider by rememberSaveable(savedDohProvider) { mutableStateOf(savedDohProvider) }
+
     val isReady by settingsStore.isReady.collectAsStateWithLifecycle(initialValue = false)
     val isExperimental by settingsStore.isExperimentalMode.collectAsStateWithLifecycle(initialValue = false)
 
@@ -157,8 +159,9 @@ fun SettingsTab(settingsStore: SettingsStore) {
                 experimentalMode, bindIpText, portText, selectedPoolSize,
                 cfEnabled, customCfDomainEnabled, customCfDomain, secretKeyText,
                 cfWorkerEnabled = cfWorkerEnabled,
-                cfWorkerDomain = if (cfWorkerEnabled) cfWorkerDomainText.trim() else "",
-                cfWorkerToken = if (cfWorkerEnabled) cfWorkerTokenText.trim() else ""
+                cfWorkerDomain = if (cfWorkerEnabled) cfWorkerDomainText.trim().trimEnd('/') else "",
+                cfWorkerToken = if (cfWorkerEnabled) cfWorkerTokenText.trim() else "",
+                dohProvider = dohProvider
             )
         }
     }
@@ -206,7 +209,7 @@ fun SettingsTab(settingsStore: SettingsStore) {
         }
 
         Spacer(modifier = Modifier.height(8.dp))
-        
+
         AppSectionCard {
             Column(
                 modifier = Modifier.fillMaxWidth(),
@@ -252,20 +255,20 @@ fun SettingsTab(settingsStore: SettingsStore) {
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri)
                         )
-                        
+
                         VerticalDivider(
                             modifier = Modifier.fillMaxHeight().padding(vertical = 8.dp),
                             color = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)
                         )
-                        
+
                         androidx.compose.foundation.text.BasicTextField(
                             value = portText,
-                            onValueChange = { 
+                            onValueChange = {
                                 val filtered = it.filter { char -> char.isDigit() }
-                                if (filtered.length <= 5) { 
+                                if (filtered.length <= 5) {
                                     portText = filtered
-                                    scheduleSave() 
-                                } 
+                                    scheduleSave()
+                                }
                             },
                             modifier = Modifier.width(64.dp).padding(horizontal = 8.dp),
                             textStyle = MaterialTheme.typography.bodyMedium.copy(
@@ -419,57 +422,96 @@ fun SettingsTab(settingsStore: SettingsStore) {
                     enabled = !isRunning
                 )
             }
-            
+
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
 
-Row(
-    modifier = Modifier.fillMaxWidth(),
-    horizontalArrangement = Arrangement.SpaceBetween,
-    verticalAlignment = Alignment.CenterVertically
-) {
-    Text(
-        "Свой Cloudflare Worker",
-        style = MaterialTheme.typography.titleSmall,
-        color = MaterialTheme.colorScheme.primary,
-        fontWeight = FontWeight.SemiBold
-    )
-    Switch(
-        checked = cfWorkerEnabled,
-        onCheckedChange = {
-            cfWorkerEnabled = it
-            scheduleSave()
-        },
-        enabled = !isRunning
-    )
-}
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    "Свой Cloudflare Worker",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Switch(
+                    checked = cfWorkerEnabled,
+                    onCheckedChange = {
+                        cfWorkerEnabled = it
+                        scheduleSave()
+                    },
+                    enabled = !isRunning
+                )
+            }
 
-if (cfWorkerEnabled) {
-    OutlinedTextField(
-        value = cfWorkerDomainText,
-        onValueChange = {
-            cfWorkerDomainText = it.trim()
-            scheduleSave()
-        },
-        label = { Text("Домен Worker (например, my.workers.dev)") },
-        singleLine = true,
-        enabled = !isRunning,
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(24.dp)
-    )
-    OutlinedTextField(
-        value = cfWorkerTokenText,
-        onValueChange = {
-            cfWorkerTokenText = it.trim()
-            scheduleSave()
-        },
-        label = { Text("Секретный токен (SECRET_TOKEN)") },
-        singleLine = true,
-        enabled = !isRunning,
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(24.dp)
-    )
-}
-            
+            if (cfWorkerEnabled) {
+                OutlinedTextField(
+                    value = cfWorkerDomainText,
+                    onValueChange = {
+                        cfWorkerDomainText = it.trim()
+                        scheduleSave()
+                    },
+                    label = { Text("Домен Worker (например, my.workers.dev)") },
+                    singleLine = true,
+                    enabled = !isRunning,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(24.dp)
+                )
+                OutlinedTextField(
+                    value = cfWorkerTokenText,
+                    onValueChange = {
+                        cfWorkerTokenText = it.trim()
+                        scheduleSave()
+                    },
+                    label = { Text("Секретный токен (SECRET_TOKEN)") },
+                    singleLine = true,
+                    enabled = !isRunning,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(24.dp)
+                )
+            }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    "DNS-резолвер (DoH)",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.SemiBold
+                )
+                val dohOptions = listOf(
+                    "auto" to "Авто (DoH)",
+                    "cloudflare" to "Cloudflare",
+                    "google" to "Google",
+                    "quad9" to "Quad9",
+                    "adguard" to "AdGuard",
+                    "system" to "Системный"
+                )
+                dohOptions.chunked(3).forEach { rowItems ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        rowItems.forEach { (id, label) ->
+                            PoolChip(
+                                label = label,
+                                selected = dohProvider == id,
+                                enabled = !isRunning,
+                                modifier = Modifier.weight(1f).height(42.dp)
+                            ) {
+                                dohProvider = id
+                                scheduleSave()
+                            }
+                        }
+                    }
+                }
+            }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
 
             Row(
@@ -531,7 +573,6 @@ private fun PoolChip(
         )
     }
 }
-
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
