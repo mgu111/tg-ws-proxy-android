@@ -581,16 +581,8 @@ impl CfWorkerPool {
         }
     }
 
-    async fn schedule_refill(&self, dc: i32, fallback_dst: String, worker_domains: Vec<String>) {
-        {
-            let mut r = self.refilling.lock().await;
-            if r.contains(&dc) {
-                return;
-            }
-            r.insert(dc);
-        }
-        // PER_DC_LIMIT уважаем через проверку размера в refill.
-        let _ = (fallback_dst, worker_domains);
+    async fn schedule_refill(self: &Arc<Self>, dc: i32, fallback_dst: String, worker_domains: Vec<String>) {
+        self.refill_now(dc, fallback_dst, worker_domains).await;
     }
 
     pub async fn refill_now(
@@ -652,11 +644,9 @@ impl CfWorkerPool {
         let query = format!("dst={}&dc={}&media=0&token={}", fallback_dst, dc, token);
         let path = format!("/apiws?{}", query);
         for worker_domain in self.available_domains(worker_domains).await {
-            let dial_host = resolve_doh(&worker_domain)
+            match ws_connect_full_opts(&worker_domain, &worker_domain, &path, 8.0, None, Some(true))
                 .await
-                .unwrap_or_else(|| worker_domain.clone());
-            match ws_connect_full_opts(&dial_host, &worker_domain, &path, 8.0, None, Some(secure))
-                .await
+
             {
                 Ok(ws) => return Some((ws, worker_domain)),
                 Err(exc) => {
@@ -1443,7 +1433,7 @@ where
                     label,
                     dc,
                     is_media,
-                    if is_media { splitter } else { None }, // оригинал: splitter=None для worker
+                    splitter, // оригинал: splitter=None для worker
                     clt_dec.clone_state(),
                     clt_enc.clone_state(),
                     tg_enc.clone_state(),
