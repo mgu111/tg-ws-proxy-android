@@ -43,6 +43,7 @@ class ProxyService : Service() {
     private var lastCfDomain: String = ""
     private var lastCfWorkerDomain: String = ""
     private var lastCfWorkerToken: String = ""
+    private var lastDohProvider: String = "auto"
     private var lastSecretKey: String = ""
 
     companion object {
@@ -58,8 +59,9 @@ class ProxyService : Service() {
         const val EXTRA_CFPROXY_DOMAIN = "EXTRA_CFPROXY_DOMAIN"
         const val EXTRA_CF_WORKER_DOMAIN = "EXTRA_CF_WORKER_DOMAIN"
         const val EXTRA_CF_WORKER_TOKEN = "EXTRA_CF_WORKER_TOKEN"
+        const val EXTRA_DOH_PROVIDER = "EXTRA_DOH_PROVIDER"
         const val EXTRA_SECRET_KEY = "EXTRA_SECRET_KEY"
-        
+
         private const val NOTIFICATION_ID = 101
         private const val CHANNEL_ID = "TG_WS_Proxy_Service_v4"
         private const val TAG = "ProxyService"
@@ -98,7 +100,8 @@ class ProxyService : Service() {
                 val secretKey = intent.getStringExtra(EXTRA_SECRET_KEY) ?: ""
                 val cfWorkerDomain = intent.getStringExtra(EXTRA_CF_WORKER_DOMAIN) ?: ""
                 val cfWorkerToken = intent.getStringExtra(EXTRA_CF_WORKER_TOKEN) ?: ""
-                startProxy(bindIp, port, ips, poolSize, cfEnabled, cfPriority, cfDomain, secretKey, cfWorkerDomain, cfWorkerToken)
+                val dohProvider = intent.getStringExtra(EXTRA_DOH_PROVIDER) ?: "auto"
+                startProxy(bindIp, port, ips, poolSize, cfEnabled, cfPriority, cfDomain, secretKey, cfWorkerDomain, cfWorkerToken, dohProvider)
             }
             ACTION_STOP -> {
                 stopProxy()
@@ -107,18 +110,14 @@ class ProxyService : Service() {
                 restartProxy()
             }
             null -> {
-                // Service restarted by system after being killed (START_REDELIVER_INTENT)
-                // If we had saved params, try to restart
                 if (lastPort > 0 && lastSecretKey.isNotEmpty()) {
                     Log.w(TAG, "Service restarted by system, re-starting proxy")
-                    startProxy(lastBindIp, lastPort, lastIps, lastPoolSize, lastCfEnabled, lastCfPriority, lastCfDomain, lastSecretKey, lastCfWorkerDomain, lastCfWorkerToken)
+                    startProxy(lastBindIp, lastPort, lastIps, lastPoolSize, lastCfEnabled, lastCfPriority, lastCfDomain, lastSecretKey, lastCfWorkerDomain, lastCfWorkerToken, lastDohProvider)
                 } else {
                     stopSelf()
                 }
             }
         }
-        // START_REDELIVER_INTENT: if the system kills the service, it will restart it
-        // and re-deliver the last intent, so we don't lose the config.
         return START_REDELIVER_INTENT
     }
 
@@ -130,15 +129,23 @@ class ProxyService : Service() {
                 true
             }
         } catch (_: Exception) {
-            // (Если надо, то тут может быть IOException или SecurityException) (IOException добавляет новый import так что "_", по-моему, лучше)
             return false
         }
     }
 
-
-    private fun startProxy(bindIp: String, port: Int, ips: String, poolSize: Int = 4,
-                           cfEnabled: Boolean = true, cfPriority: Boolean = true,
-                           cfDomain: String = "", secretKey: String = "", cfWorkerDomain: String = "", cfWorkerToken: String = "") {
+    private fun startProxy(
+        bindIp: String,
+        port: Int,
+        ips: String,
+        poolSize: Int = 4,
+        cfEnabled: Boolean = true,
+        cfPriority: Boolean = true,
+        cfDomain: String = "",
+        secretKey: String = "",
+        cfWorkerDomain: String = "",
+        cfWorkerToken: String = "",
+        dohProvider: String = "auto"
+    ) {
         if (_isRunning.value || stopInProgress) return
         _isVerifiedRunning.value = false
 
@@ -153,6 +160,7 @@ class ProxyService : Service() {
         lastSecretKey = secretKey
         lastCfWorkerDomain = cfWorkerDomain
         lastCfWorkerToken = cfWorkerToken
+        lastDohProvider = dohProvider
         notificationStartedAtMs = System.currentTimeMillis()
         lastNotificationContent = getString(R.string.notification_starting)
         lastNotificationAtMs = notificationStartedAtMs
@@ -170,8 +178,7 @@ class ProxyService : Service() {
 
         acquireWakeLock()
         stopInProgress = false
-        
-        // Start Go proxy in a separate thread with error handling
+
         Thread({
             val canObtainPort = isPortAvailable(bindIp, port)
             if (!canObtainPort) {
@@ -190,6 +197,7 @@ class ProxyService : Service() {
                 NativeProxy.setCfProxyConfig(cfEnabled, cfPriority, cfDomain)
                 NativeProxy.setCfWorkerDomains(cfWorkerDomain)
                 NativeProxy.setCfWorkerToken(cfWorkerToken)
+                NativeProxy.setDohProvider(dohProvider)
                 val result = NativeProxy.startProxy(bindIp, port, ips, secretKey, 1)
                 if (result == 0) {
                     serviceScope.launch {
@@ -221,11 +229,7 @@ class ProxyService : Service() {
             start()
         }
 
-                    // Don't stop — it might start slightly later; let the user decide
-        // Stats updater. Notification updates are throttled so the system keeps
-        // a stable foreground entry instead of constantly reordering it.
         statsJob = serviceScope.launch {
-            // WakeLock refresh sub-job: re-acquire before system timeout
             launch {
                 while (isActive) {
                     delay(WAKELOCK_REFRESH_MS.milliseconds)
@@ -241,7 +245,7 @@ class ProxyService : Service() {
                         val upRaw = extractStat(rawStats, "up=")
                         val downRaw = extractStat(rawStats, "down=")
                         val activeConns = extractStat(rawStats, "active=")
-                        
+
                         val totalBytes = parseHumanBytes(upRaw) + parseHumanBytes(downRaw)
                         val active = activeConns.toIntOrNull() ?: 0
                         val text = getString(R.string.notification_traffic, formatBytes(totalBytes), active)
@@ -300,7 +304,8 @@ class ProxyService : Service() {
                 cfDomain = lastCfDomain,
                 secretKey = lastSecretKey,
                 cfWorkerDomain = lastCfWorkerDomain,
-                cfWorkerToken = lastCfWorkerToken
+                cfWorkerToken = lastCfWorkerToken,
+                dohProvider = lastDohProvider
             )
         }
     }
@@ -312,7 +317,7 @@ class ProxyService : Service() {
         val end = stats.indexOf(" ", start)
         return if (end == -1) stats.substring(start) else stats.substring(start, end)
     }
-    
+
     private fun parseHumanBytes(s: String): Double {
         val num = s.replace(Regex("[^0-9.]"), "").toDoubleOrNull() ?: 0.0
         return when {
@@ -323,7 +328,7 @@ class ProxyService : Service() {
             else -> num
         }
     }
-    
+
     private fun formatBytes(bytes: Double): String {
         if (bytes < 1024) return "%.0fB".format(bytes)
         if (bytes < 1024 * 1024) return "%.1fKB".format(bytes / 1024)
@@ -379,16 +384,10 @@ class ProxyService : Service() {
         return finished
     }
 
-    /**
-     * Called when the user swipes the app from recents.
-     * Without this, the service would be killed on many OEM Androids.
-     */
     override fun onTaskRemoved(rootIntent: Intent?) {
         super.onTaskRemoved(rootIntent)
         if (_isRunning.value) {
             Log.w(TAG, "onTaskRemoved: proxy is running, service stays alive")
-            // The service continues because stopWithTask=false in manifest
-            // No action needed — the service keeps running.
         }
     }
 
@@ -399,7 +398,6 @@ class ProxyService : Service() {
                 PowerManager.PARTIAL_WAKE_LOCK,
                 "TgWsProxy::ServiceWakeLock"
             ).apply {
-                // Acquire with timeout. System may ignore indefinite wakelocks.
                 acquire(WAKELOCK_TIMEOUT_MS)
             }
             Log.d(TAG, "WakeLock acquired (${WAKELOCK_TIMEOUT_MS / 60000}min)")
@@ -408,9 +406,6 @@ class ProxyService : Service() {
         }
     }
 
-    /**
-     * Periodically refresh wakelock to prevent system from expiring it.
-     */
     private fun refreshWakeLock() {
         try {
             wakeLock?.let {
@@ -497,7 +492,7 @@ class ProxyService : Service() {
             .setContentTitle("Telegram WS Proxy")
             .setContentText(content)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentIntent(openPendingIntent) // Tap notification → open app
+            .setContentIntent(openPendingIntent)
             .addAction(android.R.drawable.ic_popup_sync, getString(R.string.notification_restart), restartPendingIntent)
             .addAction(android.R.drawable.ic_menu_close_clear_cancel, getString(R.string.notification_disconnect), stopPendingIntent)
             .setOngoing(true)
@@ -529,3 +524,4 @@ class ProxyService : Service() {
         return null
     }
 }
+
