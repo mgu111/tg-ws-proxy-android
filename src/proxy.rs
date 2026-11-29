@@ -893,18 +893,13 @@ pub async fn bridge_ws<R, W>(
             clt_dec.xor(chunk);
             tg_enc.xor(chunk);
 
-            let send_err = {
+                        let send_err = {
                 if let Some(sp) = splitter.as_mut() {
                     let parts = sp.split(chunk);
                     if parts.len() > 1 {
                         ws_up.send_batch(&parts).await.is_err()
                     } else if parts.len() == 1 {
-                        if parts[0].len() > 4096 {
-                            let sub: Vec<Vec<u8>> = parts[0].chunks(4096).map(|c| c.to_vec()).collect();
-                            ws_up.send_batch(&sub).await.is_err()
-                        } else {
-                            ws_up.send(&parts[0]).await.is_err()
-                        }
+                        ws_up.send(&parts).await.is_err()
                     } else {
                         false
                     }
@@ -1440,7 +1435,7 @@ where
                     label,
                     dc,
                     is_media,
-                    splitter,
+                    None,
                     clt_dec.clone_state(),
                     clt_enc.clone_state(),
                     tg_enc.clone_state(),
