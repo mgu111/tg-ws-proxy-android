@@ -899,7 +899,12 @@ pub async fn bridge_ws<R, W>(
                     if parts.len() > 1 {
                         ws_up.send_batch(&parts).await.is_err()
                     } else if parts.len() == 1 {
-                        ws_up.send(&parts[0]).await.is_err()
+                        if parts[0].len() > 4096 {
+                            let sub: Vec<Vec<u8>> = parts[0].chunks(4096).map(|c| c.to_vec()).collect();
+                            ws_up.send_batch(&sub).await.is_err()
+                        } else {
+                            ws_up.send(&parts[0]).await.is_err()
+                        }
                     } else {
                         false
                     }
@@ -1393,21 +1398,21 @@ where
             let path = format!("/apiws?{}", query);
             let mut found = None;
             for worker_domain in pools.cf_worker.available_domains(worker_domains.clone()).await {
-                linfo!(
-                    "[{}] DC{}{} -> trying CF worker {} for {}",
-                    label, dc, m_tag, worker_domain, fallback_dst
-                );
                 let dial_host = resolve_doh(&worker_domain)
                     .await
                     .unwrap_or_else(|| worker_domain.clone());
+                linfo!(
+                    "[{}] DC{}{} -> trying CF worker {} (DNS: {}) for {}",
+                    label, dc, m_tag, worker_domain, dial_host, fallback_dst
+                );
                 match ws_connect_full_opts(
-                    &worker_domain,
+                    &dial_host,
                     &worker_domain,
                     &path,
                     10.0,
                     None,
                     Some(true),
-                ) 
+                )
                 .await
                 {
                     Ok(ws) => {
