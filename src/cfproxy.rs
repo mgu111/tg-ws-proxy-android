@@ -449,26 +449,59 @@ fn pick_preferred_ip(candidates: &[String]) -> String {
     fallback_v6
 }
 
+pub fn clear_doh_cache() {
+    DOH_CACHE.write().clear();
+}
+
 pub async fn resolve_doh(domain: &str) -> Option<String> {
-    if let Some((ip, exp)) = DOH_CACHE.read().get(domain).cloned() {
+    let provider = DOH_PROVIDER.read().clone();
+    let cache_key = format!("{}:{}", provider, domain);
+    if let Some((ip, exp)) = DOH_CACHE.read().get(&cache_key).cloned() {
         if Instant::now() < exp {
             return Some(ip);
         }
     }
 
-    let endpoints = [
-        "https://cloudflare-dns.com/dns-query",
-        "https://dns.google/dns-query",
-        "https://dns.quad9.net/dns-query",
-        "https://dns.adguard-dns.com/dns-query",
-    ];
+    if provider == "system" {
+        let host = format!("{}:443", domain);
+        if let Ok(Ok(addrs)) = tokio::time::timeout(
+            Duration::from_millis(1500),
+            tokio::net::lookup_host(host),
+        )
+        .await
+        {
+            let ips: Vec<String> = addrs.map(|a| a.ip().to_string()).collect();
+            let p = pick_preferred_ip(&ips);
+            if !p.is_empty() {
+                DOH_CACHE.write().insert(
+                    cache_key,
+                    (p.clone(), Instant::now() + Duration::from_secs(300)),
+                );
+                return Some(p);
+            }
+        }
+        return None;
+    }
+
+    let endpoints: Vec<&str> = match provider.as_str() {
+        "cloudflare" => vec!["https://cloudflare-dns.com"],
+        "google" => vec!["https://dns.google"],
+        "quad9" => vec!["https://quad9.net"],
+        "adguard" => vec!["https://adguard-dns.com"],
+        _ => vec![
+            "https://cloudflare-dns.com",
+            "https://dns.google",
+            "https://quad9.net",
+            "https://adguard-dns.com",
+        ],
+    };
 
     let client = reqwest::Client::builder()
-        .timeout(Duration::from_millis(1500))
+        .timeout(Duration::from_millis(2000))
         .build()
         .ok()?;
 
-    let (tx, mut rx) = tokio::sync::mpsc::channel(endpoints.len() + 1);
+    let (tx, mut rx) = tokio::sync::mpsc::channel(endpoints.len());
     let mut tasks = Vec::new();
 
     for u in endpoints {
@@ -498,68 +531,41 @@ pub async fn resolve_doh(domain: &str) -> Option<String> {
         }));
     }
 
-    // UDP-резолв через системный resolver как дополнительный кандидат
-    {
-        let domain2 = domain.to_string();
-        let tx = tx.clone();
-        tasks.push(tokio::spawn(async move {
-            let host = format!("{}:443", domain2);
-            if let Ok(Ok(addrs)) = tokio::time::timeout(
-                Duration::from_millis(1500),
-                tokio::net::lookup_host(host),
-            )
-            .await
-            {
-                let ips: Vec<String> = addrs.map(|a| a.ip().to_string()).collect();
-                let p = pick_preferred_ip(&ips);
-                if !p.is_empty() {
-                    let _ = tx.send(Some(p)).await;
-                    return;
-                }
-            }
-            let _ = tx.send(None).await;
-        }));
-    }
+    drop(tx);
 
-    drop(tx); // Чтобы rx.recv() завершился, когда все таски завершатся
-
-    let deadline = tokio::time::sleep(Duration::from_millis(1500));
+    let deadline = tokio::time::sleep(Duration::from_millis(2000));
     tokio::pin!(deadline);
 
     let mut final_ip = None;
     loop {
         tokio::select! {
-            _ = &mut deadline => {
-                break;
-            }
+            _ = &mut deadline => break,
             msg = rx.recv() => {
                 match msg {
                     Some(Some(ip)) => {
                         final_ip = Some(ip);
                         break;
                     }
-                    Some(None) => {} // Таска ничего не нашла
-                    None => break,   // Все таски завершились
+                    Some(None) => {}
+                    None => break,
                 }
             }
         }
     }
 
-    // Отменяем все незавершенные фоновые таски (исправление утечки)
     for t in tasks {
         t.abort();
     }
 
     if let Some(ip) = &final_ip {
         DOH_CACHE.write().insert(
-            domain.to_string(),
+            cache_key,
             (ip.clone(), Instant::now() + Duration::from_secs(300)),
         );
     }
-    
+
     final_ip
 }
-
 // ---------------------------------------------------------------------------
 // cfConnectDomain
 // ---------------------------------------------------------------------------
