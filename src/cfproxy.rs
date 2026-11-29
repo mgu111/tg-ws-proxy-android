@@ -453,6 +453,90 @@ pub fn clear_doh_cache() {
     DOH_CACHE.write().clear();
 }
 
+fn build_dns_a_query(domain: &str) -> Vec<u8> {
+    let mut pkt = vec![
+        0x12, 0x34,
+        0x01, 0x00,
+        0x00, 0x01,
+        0x00, 0x00,
+        0x00, 0x00,
+        0x00, 0x00,
+    ];
+    for label in domain.trim_end_matches('.').split('.') {
+        if !label.is_empty() && label.len() < 64 {
+            pkt.push(label.len() as u8);
+            pkt.extend_from_slice(label.as_bytes());
+        }
+    }
+    pkt.push(0x00);
+    pkt.extend_from_slice(&[0x00, 0x01, 0x00, 0x01]);
+    pkt
+}
+
+fn parse_dns_a_response(buf: &[u8]) -> Option<String> {
+    if buf.len() < 12 {
+        return None;
+    }
+    let qdcount = u16::from_be_bytes([buf[4], buf[5]]) as usize;
+    let ancount = u16::from_be_bytes([buf[6], buf[7]]) as usize;
+    if ancount == 0 {
+        return None;
+    }
+    let mut pos = 12;
+    for _ in 0..qdcount {
+        while pos < buf.len() {
+            let len = buf[pos] as usize;
+            if len == 0 {
+                pos += 1;
+                break;
+            }
+            if (len & 0xC0) == 0xC0 {
+                pos += 2;
+                break;
+            }
+            pos += 1 + len;
+        }
+        pos += 4;
+    }
+    for _ in 0..ancount {
+        if pos >= buf.len() {
+            break;
+        }
+        if (buf[pos] & 0xC0) == 0xC0 {
+            pos += 2;
+        } else {
+            while pos < buf.len() {
+                let len = buf[pos] as usize;
+                pos += 1;
+                if len == 0 {
+                    break;
+                }
+                pos += len;
+            }
+        }
+        if pos + 10 > buf.len() {
+            break;
+        }
+        let rtype = u16::from_be_bytes([buf[pos], buf[pos + 1]]);
+        let rdlength = u16::from_be_bytes([buf[pos + 8], buf[pos + 9]]) as usize;
+        pos += 10;
+        if pos + rdlength > buf.len() {
+            break;
+        }
+        if rtype == 1 && rdlength == 4 {
+            return Some(format!(
+                "{}.{}.{}.{}",
+                buf[pos],
+                buf[pos + 1],
+                buf[pos + 2],
+                buf[pos + 3]
+            ));
+        }
+        pos += rdlength;
+    }
+    None
+}
+
 pub async fn resolve_doh(domain: &str) -> Option<String> {
     let provider = DOH_PROVIDER.read().clone();
     let cache_key = format!("{}:{}", provider, domain);
@@ -484,15 +568,15 @@ pub async fn resolve_doh(domain: &str) -> Option<String> {
     }
 
     let endpoints: Vec<&str> = match provider.as_str() {
-        "cloudflare" => vec!["https://cloudflare-dns.com"],
-        "google" => vec!["https://dns.google"],
-        "quad9" => vec!["https://quad9.net"],
-        "adguard" => vec!["https://adguard-dns.com"],
+        "cloudflare" => vec!["https://1.1.1"],
+        "google" => vec!["https://8.8.8"],
+        "quad9" => vec!["https://9.9.9"],
+        "adguard" => vec!["https://94.140.14"],
         _ => vec![
-            "https://cloudflare-dns.com",
-            "https://dns.google",
-            "https://quad9.net",
-            "https://adguard-dns.com",
+            "https://8.8.8",
+            "https://9.9.9",
+            "https://94.140.14",
+            "https://1.1.1",
         ],
     };
 
@@ -501,28 +585,28 @@ pub async fn resolve_doh(domain: &str) -> Option<String> {
         .build()
         .ok()?;
 
+    let query_bytes = build_dns_a_query(domain);
     let (tx, mut rx) = tokio::sync::mpsc::channel(endpoints.len());
     let mut tasks = Vec::new();
 
     for u in endpoints {
         let client = client.clone();
-        let domain = domain.to_string();
+        let q = query_bytes.clone();
         let tx = tx.clone();
         tasks.push(tokio::spawn(async move {
-            let full = format!("{}?name={}&type=A", u, domain);
             if let Ok(resp) = client
-                .get(&full)
-                .header("Accept", "application/dns-json")
+                .post(u)
+                .header("Content-Type", "application/dns-message")
+                .header("Accept", "application/dns-message")
+                .body(q)
                 .send()
                 .await
             {
                 if resp.status().as_u16() == 200 {
-                    if let Ok(r) = resp.json::<DohResponse>().await {
-                        for ans in r.answer {
-                            if ans.type_ == 1 {
-                                let _ = tx.send(Some(ans.data)).await;
-                                return;
-                            }
+                    if let Ok(bytes) = resp.bytes().await {
+                        if let Some(ip) = parse_dns_a_response(&bytes) {
+                            let _ = tx.send(Some(ip)).await;
+                            return;
                         }
                     }
                 }
