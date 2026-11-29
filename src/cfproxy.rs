@@ -581,6 +581,7 @@ pub async fn resolve_doh(domain: &str) -> Option<String> {
     };
 
     let client = reqwest::Client::builder()
+        .danger_accept_invalid_certs(true)
         .timeout(Duration::from_millis(2000))
         .build()
         .ok()?;
