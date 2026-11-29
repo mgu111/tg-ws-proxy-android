@@ -1426,11 +1426,6 @@ where
         if let Some(ws) = worker_ws {
             STATS.connections_cfproxy.fetch_add(1, Ordering::Relaxed);
             if ws.send(relay_init).await.is_ok() {
-                let safe_splitter = if byteorder::LittleEndian::read_u32(&relay_init[56..60]) == 0xEEEEEEEE {
-                    splitter
-                } else {
-                    None
-                };
                 bridge_ws(
                     conn_read,
                     conn_write,
@@ -1438,7 +1433,7 @@ where
                     label,
                     dc,
                     is_media,
-                    safe_splitter,
+                    splitter,
                     clt_dec.clone_state(),
                     clt_enc.clone_state(),
                     tg_enc.clone_state(),
@@ -1448,6 +1443,7 @@ where
                 .await;
                 return true;
             }
+
             ws.close().await;
             // send failed — падаем сквозь к CF/TCP на тех же halves.
         }
