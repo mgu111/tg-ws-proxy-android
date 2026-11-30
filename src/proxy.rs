@@ -1370,11 +1370,15 @@ where
 
     // Шаг 1: worker-ws (без halves) — порт _cfproxy_worker_fallback.
     if use_worker {
-        let pooled = pools
-            .cf_worker
-            .get(dc, fallback_dst.clone(), worker_domains.clone())
-            .await;
-                // Пул воркеров прогревает только обычные (не media) DC, поэтому для media идём напрямую
+        let pooled = if !is_media {
+            pools
+                .cf_worker
+                .get(dc, fallback_dst.clone(), worker_domains.clone())
+                .await
+        } else {
+            None
+        };
+        // Пул воркеров прогревает только обычные (не media) DC, поэтому для media идём напрямую
         let worker_ws = if let (false, Some((ws, worker_domain))) = (is_media, pooled) {
             linfo!(
                 "[{}] DC{}{} -> CF worker pool hit via {} for {}",
@@ -1435,7 +1439,7 @@ where
                     label,
                     dc,
                     is_media,
-                    None,
+                    splitter,
                     clt_dec.clone_state(),
                     clt_enc.clone_state(),
                     tg_enc.clone_state(),
