@@ -211,8 +211,27 @@ impl RawWebSocket {
         if self.is_closed() {
             return Err(WsError::Other("WebSocket closed".to_string()));
         }
-        let frame = build_frame(OP_BINARY, data, true);
-        self.write_frame(&frame, WS_WRITE_TIMEOUT).await
+        if data.len() <= 1350 {
+            let frame = build_frame(OP_BINARY, data, true);
+            return self.write_frame(&frame, WS_WRITE_TIMEOUT).await;
+        }
+        let mut writer = self.writer.lock().await;
+        for chunk in data.chunks(1350) {
+            let frame = build_frame(OP_BINARY, chunk, true);
+            let res = tokio::time::timeout(WS_WRITE_TIMEOUT, write_all_match(&mut writer, &frame)).await;
+            match res {
+                Ok(Ok(())) => {}
+                Ok(Err(e)) => {
+                    self.closed.store(true, Ordering::Relaxed);
+                    return Err(WsError::Io(e));
+                }
+                Err(_) => {
+                    self.closed.store(true, Ordering::Relaxed);
+                    return Err(WsError::Timeout);
+                }
+            }
+        }
+        Ok(())
     }
 
     pub async fn send_batch(&self, parts: &[Vec<u8>]) -> Result<(), WsError> {
