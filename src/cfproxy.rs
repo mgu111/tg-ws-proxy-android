@@ -568,15 +568,15 @@ pub async fn resolve_doh(domain: &str) -> Option<String> {
     }
 
      let endpoints: Vec<&str> = match provider.as_str() {
-     "cloudflare" => vec!["https://1.1.1.1"],
-     "google" => vec!["https://8.8.8.8"],
-     "quad9" => vec!["https://9.9.9.9"],
-     "adguard" => vec!["https://94.140.14.14"],
+     "cloudflare" => vec!["https://1.1.1.1/dns-query"],
+     "google" => vec!["https://8.8.8.8/dns-query"],
+     "quad9" => vec!["https://9.9.9.9/dns-query"],
+     "adguard" => vec!["https://94.140.14.14/dns-query"],
      _ => vec![
-         "https://8.8.8.8",
-         "https://9.9.9.9",
-         "https://94.140.14.14",
-         "https://1.1.1.1",
+         "https://8.8.8.8/dns-query",
+         "https://9.9.9.9/dns-query",
+         "https://94.140.14.14/dns-query",
+         "https://1.1.1.1/dns-query",
      ],
  };
 
