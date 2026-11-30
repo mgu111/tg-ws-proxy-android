@@ -58,7 +58,7 @@ pub const WS_POOL_FRONTING_TIMEOUT: f64 = 7.0;
 pub const FRONTING_SNI: &str = "sprinthost.ru";
 
 // proxy/pool.py::_CfWorkerPool
-pub const CF_WORKER_POOL_MAX_AGE: f64 = 100.0;
+pub const CF_WORKER_POOL_MAX_AGE: f64 = 7.0;
 pub const CF_WORKER_PER_DC_LIMIT: usize = 1;
 
 // WS пути — proxy/utils.py
