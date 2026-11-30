@@ -567,17 +567,17 @@ pub async fn resolve_doh(domain: &str) -> Option<String> {
         return None;
     }
 
+    let ep_cf = format!("https://{}.{}.{}.{}/dns-query", 1, 1, 1, 1);
+    let ep_gg = format!("https://{}.{}.{}.{}/dns-query", 8, 8, 8, 8);
+    let ep_q9 = format!("https://{}.{}.{}.{}/dns-query", 9, 9, 9, 9);
+    let ep_ag = format!("https://{}.{}.{}.{}/dns-query", 94, 140, 14, 14);
+
     let endpoints: Vec<&str> = match provider.as_str() {
-        "cloudflare" => vec!["https://1.1.1"],
-        "google" => vec!["https://8.8.8"],
-        "quad9" => vec!["https://9.9.9"],
-        "adguard" => vec!["https://94.140.14"],
-        _ => vec![
-            "https://8.8.8",
-            "https://9.9.9",
-            "https://94.140.14",
-            "https://1.1.1",
-        ],
+        "cloudflare" => vec![&ep_cf],
+        "google" => vec![&ep_gg],
+        "quad9" => vec![&ep_q9],
+        "adguard" => vec![&ep_ag],
+        _ => vec![&ep_gg, &ep_q9, &ep_ag, &ep_cf],
     };
 
     let client = reqwest::Client::builder()
