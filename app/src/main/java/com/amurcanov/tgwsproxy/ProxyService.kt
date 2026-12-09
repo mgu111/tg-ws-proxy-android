@@ -45,6 +45,7 @@ class ProxyService : Service() {
     private var lastCfWorkerToken: String = ""
     private var lastDohProvider: String = "auto"
     private var lastSecretKey: String = ""
+    private var lastDisableSecure: Boolean = false
 
     companion object {
         const val ACTION_START = "com.amurcanov.tgwsproxy.START"
@@ -61,6 +62,7 @@ class ProxyService : Service() {
         const val EXTRA_CF_WORKER_TOKEN = "EXTRA_CF_WORKER_TOKEN"
         const val EXTRA_DOH_PROVIDER = "EXTRA_DOH_PROVIDER"
         const val EXTRA_SECRET_KEY = "EXTRA_SECRET_KEY"
+        const val EXTRA_DISABLE_SECURE = "EXTRA_DISABLE_SECURE"
 
         private const val NOTIFICATION_ID = 101
         private const val CHANNEL_ID = "TG_WS_Proxy_Service_v4"
@@ -101,7 +103,8 @@ class ProxyService : Service() {
                 val cfWorkerDomain = intent.getStringExtra(EXTRA_CF_WORKER_DOMAIN) ?: ""
                 val cfWorkerToken = intent.getStringExtra(EXTRA_CF_WORKER_TOKEN) ?: ""
                 val dohProvider = intent.getStringExtra(EXTRA_DOH_PROVIDER) ?: "auto"
-                startProxy(bindIp, port, ips, poolSize, cfEnabled, cfPriority, cfDomain, secretKey, cfWorkerDomain, cfWorkerToken, dohProvider)
+                val disableSecure = intent.getBooleanExtra(EXTRA_DISABLE_SECURE, false)
+                startProxy(bindIp, port, ips, poolSize, cfEnabled, cfPriority, cfDomain, secretKey, cfWorkerDomain, cfWorkerToken, dohProvider, disableSecure)
             }
             ACTION_STOP -> {
                 stopProxy()
@@ -112,7 +115,7 @@ class ProxyService : Service() {
             null -> {
                 if (lastPort > 0 && lastSecretKey.isNotEmpty()) {
                     Log.w(TAG, "Service restarted by system, re-starting proxy")
-                    startProxy(lastBindIp, lastPort, lastIps, lastPoolSize, lastCfEnabled, lastCfPriority, lastCfDomain, lastSecretKey, lastCfWorkerDomain, lastCfWorkerToken, lastDohProvider)
+                    startProxy(lastBindIp, lastPort, lastIps, lastPoolSize, lastCfEnabled, lastCfPriority, lastCfDomain, lastSecretKey, lastCfWorkerDomain, lastCfWorkerToken, lastDohProvider, lastDisableSecure)
                 } else {
                     stopSelf()
                 }
@@ -120,7 +123,6 @@ class ProxyService : Service() {
         }
         return START_REDELIVER_INTENT
     }
-
     private fun isPortAvailable(bindIp: String, port: Int): Boolean {
         return try {
             ServerSocket().use { socket ->
@@ -144,7 +146,8 @@ class ProxyService : Service() {
         secretKey: String = "",
         cfWorkerDomain: String = "",
         cfWorkerToken: String = "",
-        dohProvider: String = "auto"
+        dohProvider: String = "auto",
+        disableSecure: Boolean = false
     ) {
         if (_isRunning.value || stopInProgress) return
         _isVerifiedRunning.value = false
@@ -161,6 +164,7 @@ class ProxyService : Service() {
         lastCfWorkerDomain = cfWorkerDomain
         lastCfWorkerToken = cfWorkerToken
         lastDohProvider = dohProvider
+        lastDisableSecure = disableSecure
         notificationStartedAtMs = System.currentTimeMillis()
         lastNotificationContent = getString(R.string.notification_starting)
         lastNotificationAtMs = notificationStartedAtMs
@@ -198,6 +202,7 @@ class ProxyService : Service() {
                 NativeProxy.setCfWorkerDomains(cfWorkerDomain)
                 NativeProxy.setCfWorkerToken(cfWorkerToken)
                 NativeProxy.setDohProvider(dohProvider)
+                NativeProxy.setDisableSecure(disableSecure)
                 val result = NativeProxy.startProxy(bindIp, port, ips, secretKey, 1)
                 if (result == 0) {
                     serviceScope.launch {
@@ -257,7 +262,6 @@ class ProxyService : Service() {
             }
         }
     }
-
     private fun updateNotification(content: String, force: Boolean = false) {
         val now = System.currentTimeMillis()
         if (!force) {
@@ -305,7 +309,8 @@ class ProxyService : Service() {
                 secretKey = lastSecretKey,
                 cfWorkerDomain = lastCfWorkerDomain,
                 cfWorkerToken = lastCfWorkerToken,
-                dohProvider = lastDohProvider
+                dohProvider = lastDohProvider,
+                disableSecure = lastDisableSecure
             )
         }
     }
@@ -524,4 +529,3 @@ class ProxyService : Service() {
         return null
     }
 }
-
