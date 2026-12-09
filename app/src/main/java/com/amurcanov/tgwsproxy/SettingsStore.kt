@@ -44,6 +44,7 @@ class SettingsStore(private val context: Context) {
         val CF_WORKER_ENABLED = booleanPreferencesKey("cf_worker_enabled")
         val CF_WORKER_DOMAIN = stringPreferencesKey("cf_worker_domain")
         val CF_WORKER_TOKEN = stringPreferencesKey("cf_worker_token")
+        val DISABLE_SECURE = booleanPreferencesKey("disable_secure")
         val DOH_PROVIDER = stringPreferencesKey("doh_provider")
         val CUSTOM_CF_DOMAIN_ENABLED = booleanPreferencesKey("custom_cf_domain_enabled")
         val CUSTOM_CF_DOMAIN = stringPreferencesKey("custom_cf_domain")
@@ -95,12 +96,12 @@ class SettingsStore(private val context: Context) {
     val cfWorkerEnabled: Flow<Boolean> = context.dataStore.data.map { it[Keys.CF_WORKER_ENABLED] ?: false }
     val cfWorkerDomain: Flow<String> = context.dataStore.data.map { it[Keys.CF_WORKER_DOMAIN] ?: DEFAULT_WORKER_DOMAIN }
     val cfWorkerToken: Flow<String> = context.dataStore.data.map { it[Keys.CF_WORKER_TOKEN] ?: DEFAULT_WORKER_TOKEN }
+    val disableSecure: Flow<Boolean> = context.dataStore.data.map { it[Keys.DISABLE_SECURE] ?: false }
     val dohProvider: Flow<String> = context.dataStore.data.map { it[Keys.DOH_PROVIDER] ?: DEFAULT_DOH_PROVIDER }
     val customCfDomainEnabled: Flow<Boolean> = context.dataStore.data.map { it[Keys.CUSTOM_CF_DOMAIN_ENABLED] ?: false }
     val customCfDomain: Flow<String> = context.dataStore.data.map { it[Keys.CUSTOM_CF_DOMAIN] ?: "" }
     val autoStartOnBoot: Flow<Boolean> = context.dataStore.data.map { it[Keys.AUTO_START_ON_BOOT] ?: false }
     val secretKey: Flow<String> = context.dataStore.data.map { it[Keys.SECRET_KEY] ?: "" }
-
     val logShowDebug: Flow<Boolean> = context.dataStore.data.map { it[Keys.LOG_SHOW_DEBUG] ?: false }
     val logShowInfo: Flow<Boolean> = context.dataStore.data.map { it[Keys.LOG_SHOW_INFO] ?: DEFAULT_LOG_SHOW_INFO }
     val logShowError: Flow<Boolean> = context.dataStore.data.map { it[Keys.LOG_SHOW_ERROR] ?: DEFAULT_LOG_SHOW_ERROR }
@@ -220,7 +221,8 @@ class SettingsStore(private val context: Context) {
         cfWorkerEnabled: Boolean = false,
         cfWorkerDomain: String = DEFAULT_WORKER_DOMAIN,
         cfWorkerToken: String = DEFAULT_WORKER_TOKEN,
-        dohProvider: String = DEFAULT_DOH_PROVIDER
+        dohProvider: String = DEFAULT_DOH_PROVIDER,
+        disableSecure: Boolean = false
     ) {
         context.dataStore.edit {
             it[Keys.IS_DC_AUTO] = isDcAuto
@@ -249,6 +251,7 @@ class SettingsStore(private val context: Context) {
             it[Keys.CF_WORKER_DOMAIN] = cfWorkerDomain
             it[Keys.CF_WORKER_TOKEN] = cfWorkerToken
             it[Keys.DOH_PROVIDER] = dohProvider
+            it[Keys.DISABLE_SECURE] = disableSecure
         }
     }
 }
