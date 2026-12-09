@@ -34,6 +34,7 @@ object ProxyController {
         val cfWorkerEnabled = settingsStore.cfWorkerEnabled.first()
         val cfWorkerDomain = settingsStore.cfWorkerDomain.first().trim()
         val cfWorkerToken = settingsStore.cfWorkerToken.first().trim()
+        val disableSecure = settingsStore.disableSecure.first()
         val dohProvider = settingsStore.dohProvider.first().trim()
         val secretKey = ensureSecretKey(settingsStore)
 
@@ -79,6 +80,7 @@ object ProxyController {
                     ProxyService.EXTRA_CF_WORKER_TOKEN,
                     if (cfWorkerEnabled) cfWorkerToken else ""
                 )
+                putExtra(ProxyService.EXTRA_DISABLE_SECURE, disableSecure)
                 putExtra(ProxyService.EXTRA_DOH_PROVIDER, dohProvider)
                 putExtra(ProxyService.EXTRA_SECRET_KEY, secretKey)
             }
