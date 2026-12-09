@@ -71,11 +71,13 @@ fun SettingsTab(settingsStore: SettingsStore) {
     val savedCfWorkerEnabled by settingsStore.cfWorkerEnabled.collectAsStateWithLifecycle(initialValue = false)
     val savedCfWorkerDomain by settingsStore.cfWorkerDomain.collectAsStateWithLifecycle(initialValue = "")
     val savedCfWorkerToken by settingsStore.cfWorkerToken.collectAsStateWithLifecycle(initialValue = "")
+    val savedDisableSecure by settingsStore.disableSecure.collectAsStateWithLifecycle(initialValue = false)
     val savedDohProvider by settingsStore.dohProvider.collectAsStateWithLifecycle(initialValue = "auto")
 
     var cfWorkerEnabled by rememberSaveable(savedCfWorkerEnabled) { mutableStateOf(savedCfWorkerEnabled) }
     var cfWorkerDomainText by rememberSaveable(savedCfWorkerDomain) { mutableStateOf(savedCfWorkerDomain) }
     var cfWorkerTokenText by rememberSaveable(savedCfWorkerToken) { mutableStateOf(savedCfWorkerToken) }
+    var disableSecure by rememberSaveable(savedDisableSecure) { mutableStateOf(savedDisableSecure) }
     var dohProvider by rememberSaveable(savedDohProvider) { mutableStateOf(savedDohProvider) }
 
     val isReady by settingsStore.isReady.collectAsStateWithLifecycle(initialValue = false)
@@ -102,7 +104,6 @@ fun SettingsTab(settingsStore: SettingsStore) {
     val savedCustomDomain by settingsStore.customCfDomain.collectAsStateWithLifecycle(initialValue = "")
     val autoStartOnBoot by settingsStore.autoStartOnBoot.collectAsStateWithLifecycle(initialValue = false)
     val savedSecretKey by settingsStore.secretKey.collectAsStateWithLifecycle(initialValue = "LOADING")
-
     if (!isReady) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             CircularProgressIndicator(
@@ -161,7 +162,8 @@ fun SettingsTab(settingsStore: SettingsStore) {
                 cfWorkerEnabled = cfWorkerEnabled,
                 cfWorkerDomain = if (cfWorkerEnabled) cfWorkerDomainText.trim().trimEnd('/') else "",
                 cfWorkerToken = if (cfWorkerEnabled) cfWorkerTokenText.trim() else "",
-                dohProvider = dohProvider
+                dohProvider = dohProvider,
+                disableSecure = disableSecure
             )
         }
     }
@@ -471,6 +473,25 @@ fun SettingsTab(settingsStore: SettingsStore) {
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(24.dp)
                 )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        "Без TLS (порт 80 / ws://)",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Switch(
+                        checked = disableSecure,
+                        onCheckedChange = {
+                            disableSecure = it
+                            scheduleSave()
+                        },
+                        enabled = !isRunning
+                    )
+                }
             }
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
